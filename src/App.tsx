@@ -45,7 +45,15 @@ import type { NavigateFunction, PageMetadata } from './types';
 
 export default function App() {
   const [initialRoute] = useState(() => parseAppRoute(window.location.pathname, window.location.hash));
-  const [activePage, setActivePage] = useState<string>(() => initialRoute.page);
+  const [activePage, setActivePage] = useState<string>(() => {
+    if (
+      initialRoute.page === 'properties-city' &&
+      (document.title.startsWith('404 -') || document.title.startsWith('Page Not Found'))
+    ) {
+      return 'not-found';
+    }
+    return initialRoute.page;
+  });
   const [selectedListingId, setSelectedListingId] = useState<string | number | null>(() => {
     return initialRoute.page === 'listing-detail' ? initialRoute.param : null;
   });
@@ -211,22 +219,26 @@ export default function App() {
     }
     if (activePage === 'properties-city' && activeCity && activeTypeSlug) return; // HomePage sets the type hub's SEO
     if (activePage === 'properties-city' && activeCity) {
+      if (window.location.pathname.startsWith('/hi/properties/')) return; // Preserve SSR Hindi SEO tags
       const slug = getCitySlug(activeCity);
       const serverRobots = document.querySelector('meta[name="robots"]')?.getAttribute('content');
       const isServerNoIndex = serverRobots?.includes('noindex') ?? false;
+      const pageNum = Math.max(1, parseInt(new URLSearchParams(window.location.search).get('page') || '1', 10) || 1);
+      const pageSuffix = pageNum > 1 ? ` - Page ${pageNum}` : '';
+      const pageQuery = pageNum > 1 ? `?page=${pageNum}` : '';
       if (activeLocality) {
         setSeo({
-          title: `Properties in ${activeLocality}, ${activeCity} | Buy & Rent | TradeCall India`,
+          title: `Properties in ${activeLocality}, ${activeCity}${pageSuffix} | Buy & Rent | TradeCall India`,
           description: `Verified properties for sale and rent in ${activeLocality}, ${activeCity}. Contact owners directly with zero brokerage on TradeCall India.`,
-          path: window.location.pathname,
+          path: `${window.location.pathname}${pageQuery}`,
           noindex: isServerNoIndex,
         });
         return;
       }
       setSeo({
-        title: `Properties in ${activeCity} | Buy, Rent & Commercial`,
+        title: `Properties in ${activeCity}${pageSuffix} | Buy, Rent & Commercial`,
         description: `Find the best residential and commercial properties in ${activeCity} on Tradecall...`,
-        path: `/properties/${slug}`,
+        path: `/properties/${slug}${pageQuery}`,
         noindex: isServerNoIndex,
       });
       return;

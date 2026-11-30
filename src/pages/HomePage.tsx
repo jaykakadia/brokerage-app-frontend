@@ -351,32 +351,39 @@ export default function HomePage({ activeCity, activeLocality, activeLocalitySea
   // Keep URL query params synchronized with active filters (for sharing & bookmarking)
   useEffect(() => {
     const params = new URLSearchParams();
-    // On /properties/{city} the path already says the city, and a type with a landing page becomes
-    // /properties/{city}/{type} instead of ?type=…, so each hub has one clean URL.
-    const cityInPath = !!activeCity && !activeLocality && heroCity === activeCity
-      && window.location.pathname.startsWith('/properties/');
-    const hubInPath = cityInPath ? getTypeHubByType(heroType) : undefined;
+    const pathname = window.location.pathname;
+    const isHindiPath = pathname.startsWith('/hi/properties/');
+    const isPropertiesPath = pathname.startsWith('/properties/') || isHindiPath;
+    const defaultLocalityKeyword = (activeLocalitySearch || activeLocality || '').trim();
+    // City hubs (/properties/{city}, /hi/properties/{city}) and sub-locality hubs (/{city}/{locality})
+    // already encode the city (and default locality) in the path, so avoid polluting them with ?city=&q=.
+    const cityInPath = !!activeCity && heroCity === activeCity && (isPropertiesPath || !!activeLocality);
+    const hubInPath = !!activeCity && !activeLocality && isPropertiesPath && !isHindiPath
+      ? getTypeHubByType(heroType)
+      : undefined;
     if (heroCity && !cityInPath) params.set('city', heroCity);
     if (heroType && !hubInPath) params.set('type', heroType);
     if (budgetMin) params.set('minPrice', budgetMin);
     if (budgetMax) params.set('maxPrice', budgetMax);
-    if (heroKeyword.trim()) params.set('q', heroKeyword.trim());
+    const trimmedKeyword = heroKeyword.trim();
+    const isDefaultLocalityQuery = !!activeLocality && trimmedKeyword.toLowerCase() === defaultLocalityKeyword.toLowerCase();
+    if (trimmedKeyword && !isDefaultLocalityQuery) params.set('q', trimmedKeyword);
     if (activeCategoryTab !== 'all') params.set('tab', activeCategoryTab);
     if (ownerRoleFilter !== 'all') params.set('role', ownerRoleFilter);
     if (newOnly) params.set('new', '1');
     if (currentPage > 1) params.set('page', String(currentPage));
 
     const searchStr = params.toString();
-    const basePath = cityInPath
-      ? `/properties/${getCitySlug(activeCity || '')}${hubInPath ? `/${hubInPath.slug}` : ''}`
-      : window.location.pathname;
+    const basePath = cityInPath && !activeLocality
+      ? `${isHindiPath ? '/hi/properties' : '/properties'}/${getCitySlug(activeCity || '')}${hubInPath ? `/${hubInPath.slug}` : ''}`
+      : pathname;
     const newPathAndSearch = searchStr ? `${basePath}?${searchStr}` : basePath;
-    const currentPathAndSearch = `${window.location.pathname}${window.location.search}`;
+    const currentPathAndSearch = `${pathname}${window.location.search}`;
 
     if (newPathAndSearch !== currentPathAndSearch) {
       window.history.replaceState(null, '', newPathAndSearch);
     }
-  }, [heroCity, heroType, budgetMin, budgetMax, heroKeyword, activeCategoryTab, ownerRoleFilter, newOnly, currentPage, activeCity, activeLocality]);
+  }, [heroCity, heroType, budgetMin, budgetMax, heroKeyword, activeCategoryTab, ownerRoleFilter, newOnly, currentPage, activeCity, activeLocality, activeLocalitySearch]);
 
   // Support browser Back/Forward buttons updating filters & page
   useEffect(() => {
@@ -441,13 +448,13 @@ export default function HomePage({ activeCity, activeLocality, activeLocalitySea
     }
   }, [heroType]);
 
-  // Sync heroCity with activeCity from Header
+  // Sync heroCity with activeCity from Header (preserve reference when unchanged so initial ?page= isn't reset)
   useEffect(() => {
     if (activeCity) {
-      setHeroCity(activeCity);
-      setSelectedCities([activeCity]);
+      setHeroCity((prev) => (prev === activeCity ? prev : activeCity));
+      setSelectedCities((prev) => (prev.length === 1 && prev[0] === activeCity ? prev : [activeCity]));
     } else {
-      setSelectedCities([]);
+      setSelectedCities((prev) => (prev.length === 0 ? prev : []));
     }
   }, [activeCity]);
 
@@ -951,6 +958,7 @@ export default function HomePage({ activeCity, activeLocality, activeLocalitySea
       return;
     }
     if (activeCity && !loading) {
+      if (window.location.pathname.startsWith('/hi/properties/')) return; // Preserve SSR Hindi SEO tags
       const slug = getCitySlug(activeCity);
       const variants = [
         activeCity.toLowerCase(),
@@ -964,13 +972,34 @@ export default function HomePage({ activeCity, activeLocality, activeLocalitySea
         return variants.some((v) => lower === v || lower.includes(v));
       });
       const count = match?.count ?? 0;
+      const pageSuffix = currentPage > 1 ? ` - Page ${currentPage}` : '';
+      const pageQuery = currentPage > 1 ? `?page=${currentPage}` : '';
+      const extraFilters = !!(
+        budgetMin ||
+        budgetMax ||
+        newOnly ||
+        activeCategoryTab !== 'all' ||
+        ownerRoleFilter !== 'all' ||
+        (heroKeyword.trim() && (!activeLocality || heroKeyword.trim().toLowerCase() !== (activeLocalitySearch || activeLocality).trim().toLowerCase()))
+      );
+
+      if (activeLocality) {
+        setSeo({
+          title: `Properties in ${activeLocality}, ${activeCity}${pageSuffix} | Buy & Rent | TradeCall India`,
+          description: `Verified properties for sale and rent in ${activeLocality}, ${activeCity}. Contact owners directly with zero brokerage on TradeCall India.`,
+          path: `${window.location.pathname}${pageQuery}`,
+          noindex: extraFilters || serverNoindexAtLoad || count === 0,
+        });
+        return;
+      }
+
       setSeo({
-        title: `Properties in ${activeCity} | Buy, Rent & Commercial`,
+        title: `Properties in ${activeCity}${pageSuffix} | Buy, Rent & Commercial`,
         description: count > 0
-          ? `${count} properties for sale and rent in ${activeCity}. Explore verified flats, plots and houses with zero brokerage on TradeCall India.`
-          : `Explore properties in ${activeCity}. Contact verified owners directly on TradeCall India.`,
-        path: `/properties/${slug}`,
-        noindex: count === 0,
+          ? `${count} properties for sale and rent in ${activeCity}. Explore verified flats, plots and houses with zero brokerage on TradeCall India.${pageSuffix}`
+          : `Explore properties in ${activeCity}. Contact verified owners directly on TradeCall India.${pageSuffix}`,
+        path: `/properties/${slug}${pageQuery}`,
+        noindex: extraFilters || count < 5,
         jsonLd: {
           '@context': 'https://schema.org',
           '@type': 'FAQPage',
@@ -1004,7 +1033,7 @@ export default function HomePage({ activeCity, activeLocality, activeLocalitySea
         }
       });
     }
-  }, [activeCity, loading, cityCounts, cityFaqs, typeHubDef, typeHubData, currentPage, budgetMin, budgetMax, heroKeyword, newOnly, activeCategoryTab]);
+  }, [activeCity, activeLocality, activeLocalitySearch, loading, cityCounts, cityFaqs, typeHubDef, typeHubData, currentPage, budgetMin, budgetMax, heroKeyword, newOnly, activeCategoryTab, ownerRoleFilter, serverNoindexAtLoad]);
 
   // Active Listings count: When user is filtering (search, city, type), show the filtered total count;
   // otherwise show the full database active property listings count from stats (e.g. 275)
