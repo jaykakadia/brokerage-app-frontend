@@ -190,7 +190,9 @@ export default function App() {
       }
     };
 
-    handleRouteChange();
+    if (window.location.hash && window.location.hash.length > 1) {
+      handleRouteChange();
+    }
     window.addEventListener('popstate', handleRouteChange);
     return () => window.removeEventListener('popstate', handleRouteChange);
   }, []);
