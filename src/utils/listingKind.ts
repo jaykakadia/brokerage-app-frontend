@@ -5,6 +5,71 @@ import { EMPTY_PROPERTY_FORM, listingTitle, type PropertyFormState } from '../pa
 export const isBusinessListing = (listing: Pick<Listing, 'form_data'> & { kind?: string | null }): boolean =>
   listing.kind === 'business' || listing.form_data?.kind === 'business';
 
+export interface ListingStatusMeta {
+  key: 'sold' | 'rented' | 'suspended' | 'deleted';
+  label: string;
+  shortLabel: string;
+  bannerText: string;
+  icon: string;
+  bg: string;
+  fg: string;
+  border: string;
+  tagBg: string;
+}
+
+const VIEWER_STATUS_META: Record<ListingStatusMeta['key'], ListingStatusMeta> = {
+  sold: {
+    key: 'sold',
+    label: 'Sold Out',
+    shortLabel: 'SOLD OUT',
+    bannerText: 'This listing has been marked as Sold Out and is no longer available.',
+    icon: 'fa-tag',
+    bg: '#fef2f2',
+    fg: '#991b1b',
+    border: '#fca5a5',
+    tagBg: '#dc2626',
+  },
+  rented: {
+    key: 'rented',
+    label: 'Rented Out',
+    shortLabel: 'RENTED OUT',
+    bannerText: 'This listing has been marked as Rented Out and is no longer available.',
+    icon: 'fa-key',
+    bg: '#eff6ff',
+    fg: '#1e40af',
+    border: '#93c5fd',
+    tagBg: '#2563eb',
+  },
+  suspended: {
+    key: 'suspended',
+    label: 'Suspended',
+    shortLabel: 'SUSPENDED',
+    bannerText: 'This listing is currently suspended and unavailable for enquiries.',
+    icon: 'fa-ban',
+    bg: '#fff7ed',
+    fg: '#9a3412',
+    border: '#fdba74',
+    tagBg: '#d97706',
+  },
+  deleted: {
+    key: 'deleted',
+    label: 'Deleted',
+    shortLabel: 'DELETED',
+    bannerText: 'This listing has been deleted and is no longer available.',
+    icon: 'fa-trash-alt',
+    bg: '#f1f5f9',
+    fg: '#1e293b',
+    border: '#94a3b8',
+    tagBg: '#334155',
+  },
+};
+
+/** Highlighted status tag metadata shown to viewers for unavailable listing statuses. */
+export const getViewerStatusMeta = (status?: string | null): ListingStatusMeta | null => {
+  const key = (status || '').trim().toLowerCase() as ListingStatusMeta['key'];
+  return VIEWER_STATUS_META[key] || null;
+};
+
 /** Splits comma-joined category strings ("Real Estate Agent, Property Dealer") into separate, de-duplicated names. */
 const splitCategoryNames = (names: string[]): string[] => {
   const seen = new Set<string>();

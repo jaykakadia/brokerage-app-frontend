@@ -6,7 +6,7 @@ import { cardImageBackdrop, formatListingPrice, getFirstImageUrl } from '../util
 import { getListingUniqueId, getListingUrl, isLegacyListingCode, slugify } from '../utils/url';
 import { setSeo, toMetaDescription } from '../utils/seo';
 import { buildKeyDetails } from '../utils/listingDetails';
-import { getBusinessCategories, getBusinessMobile, getListingDescription, publicListingTitle, getListingCity, isBusinessListing } from '../utils/listingKind';
+import { getBusinessCategories, getBusinessMobile, getListingDescription, publicListingTitle, getListingCity, isBusinessListing, getViewerStatusMeta } from '../utils/listingKind';
 import { DEFAULT_FEATURED_LISTINGS } from './HomePage';
 import PlansModal from '../components/PlansModal';
 import ContactRevealModal, { ContactLinks, contactDataFromReveal, type ContactRevealData } from '../components/ContactRevealModal';
@@ -469,6 +469,7 @@ export default function ListingDetailPage({ listingId, onNavigate, onOpenAuth }:
   const isOwner = Boolean(user && user.id === listing.user_id);
   const isAdmin = Boolean(user && user.role?.toLowerCase() === 'admin');
   const canManage = isOwner || isAdmin;
+  const statusMeta = getViewerStatusMeta(listing.status);
 
   const hasPhotos = Boolean(listing.images && listing.images.length > 0);
   const images = hasPhotos
@@ -622,7 +623,7 @@ export default function ListingDetailPage({ listingId, onNavigate, onOpenAuth }:
           <div className="ld-card">
             <div className="ld-gallery">
               <div
-                className="ld-main-wrap"
+                className={`ld-main-wrap${statusMeta ? ' has-status' : ''}`}
                 style={hasPhotos ? ({ '--ld-bg': `url("${currentImg}")` } as React.CSSProperties) : undefined}
               >
                 <img
@@ -636,6 +637,16 @@ export default function ListingDetailPage({ listingId, onNavigate, onOpenAuth }:
                     target.classList.add('is-placeholder');
                   }}
                 />
+                {statusMeta && (
+                  <div
+                    className="ld-status-overlay"
+                    role="status"
+                    style={{ background: statusMeta.tagBg }}
+                  >
+                    <i className={`fas ${statusMeta.icon}`} style={{ marginRight: '8px' }}></i>
+                    {statusMeta.shortLabel}
+                  </div>
+                )}
               </div>
 
               {images.length > 1 && (
@@ -654,7 +665,36 @@ export default function ListingDetailPage({ listingId, onNavigate, onOpenAuth }:
             </div>
 
             <div className="ld-body">
+              {statusMeta && (
+                <div
+                  className="ld-status-banner"
+                  role="alert"
+                  style={{
+                    background: statusMeta.bg,
+                    color: statusMeta.fg,
+                    borderColor: statusMeta.border
+                  }}
+                >
+                  <span
+                    className="ld-status-pill"
+                    style={{ background: statusMeta.tagBg }}
+                  >
+                    <i className={`fas ${statusMeta.icon}`}></i>
+                    {statusMeta.label}
+                  </span>
+                  <span>{statusMeta.bannerText}</span>
+                </div>
+              )}
               <div className="ld-badge">{isBusiness ? 'Business' : 'Property'}</div>
+              {statusMeta && (
+                <div
+                  className="ld-badge"
+                  style={{ background: statusMeta.tagBg, color: '#fff' }}
+                >
+                  <i className={`fas ${statusMeta.icon}`} style={{ marginRight: '5px' }}></i>
+                  {statusMeta.label}
+                </div>
+              )}
               {listing.verified === 1 && (
                 <div className="ld-badge ld-badge-verified">
                   <i className="fas fa-check-circle"></i> Verified
@@ -729,7 +769,23 @@ export default function ListingDetailPage({ listingId, onNavigate, onOpenAuth }:
               <div className="ld-meta">Associate Code: <strong>{listing.reference_code}</strong></div>
             )}
 
-            {isBusiness ? (
+            {statusMeta && !canManage ? (
+              <div
+                className="ld-status-unavailable"
+                style={{
+                  marginTop: '12px',
+                  background: statusMeta.bg,
+                  color: statusMeta.fg,
+                  borderColor: statusMeta.border
+                }}
+              >
+                <span className="ld-status-pill" style={{ background: statusMeta.tagBg }}>
+                  <i className={`fas ${statusMeta.icon}`}></i>
+                  {statusMeta.shortLabel}
+                </span>
+                <span>{statusMeta.bannerText}</span>
+              </div>
+            ) : isBusiness ? (
               <>
                 <div className="ld-meta" style={{ marginTop: '10px' }}>
                   Owner / Contact: <strong>{listing.owner_name}</strong>
@@ -780,6 +836,15 @@ export default function ListingDetailPage({ listingId, onNavigate, onOpenAuth }:
                   <i className="fas fa-user-check" style={{ color: '#0c6253', marginRight: '6px' }}></i>
                   This is your listing.
                 </div>
+              ) : statusMeta && !isAdmin ? (
+                <button
+                  type="button"
+                  className="btn-contact"
+                  disabled
+                  style={{ background: '#94a3b8', cursor: 'not-allowed', opacity: 0.9 }}
+                >
+                  <i className={`fas ${statusMeta.icon}`}></i> {statusMeta.label} — Unavailable
+                </button>
               ) : isUnlocked ? (
                 <div className="ld-unlocked-contact">
                   {(contactData?.owner_phone || (isBusiness && getBusinessMobile(listing))) ? (

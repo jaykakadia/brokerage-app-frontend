@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import api, { getApiErrorMessage, getListingStats, getWishlist, toggleWishlist } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { cardImageBackdrop, getFirstImageUrl } from '../utils/formatters';
-import { cityNameVariants, getBusinessCategories, getPrimaryBusinessCategory, getListingCity, isBusinessListing, isNewListing, publicListingTitle } from '../utils/listingKind';
+import { cityNameVariants, getBusinessCategories, getPrimaryBusinessCategory, getListingCity, isBusinessListing, isNewListing, publicListingTitle, getViewerStatusMeta } from '../utils/listingKind';
 import { POPULAR_BROWSE_CITIES, getCityFromSlug } from '../config/cities';
 import ALL_CITIES_DATA from '../config/allCities.json';
 import { getListingUrl, slugify } from '../utils/url';
@@ -624,6 +624,15 @@ export default function BusinessDirectoryPage({ onNavigate, onOpenAuth }: Busine
               <i className="fas fa-check-circle"></i> Verified
             </span>
           )}
+          {(() => {
+            const sm = getViewerStatusMeta(b.status);
+            return sm ? (
+              <span className="card-status-ribbon" style={{ background: sm.tagBg }}>
+                <i className={`fas ${sm.icon}`} style={{ marginRight: '5px' }}></i>
+                {sm.shortLabel}
+              </span>
+            ) : null;
+          })()}
           <span
             className="badge-featured"
             style={{

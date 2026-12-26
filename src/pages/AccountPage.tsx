@@ -5,7 +5,7 @@ import { formatListingPrice, getFirstImageUrl } from '../utils/formatters';
 import PlansModal from '../components/PlansModal';
 import EditProfileModal from '../components/EditProfileModal';
 import UserEditListingModal from '../components/UserEditListingModal';
-import { publicListingTitle } from '../utils/listingKind';
+import { publicListingTitle, getViewerStatusMeta } from '../utils/listingKind';
 import { getListingUrl } from '../utils/url';
 import type { Listing, MessageResponse, NavigateFunction, Plan, SupportConversationListItem } from '../types';
 
@@ -666,6 +666,7 @@ export default function AccountPage({ onNavigate, onOpenAuth }: AccountPageProps
               <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
                 {wishlistItems.map((item) => {
                   const imgSrc = getFirstImageUrl(item);
+                  const statusMeta = getViewerStatusMeta(item.status);
                   return (
                     <div
                       key={item.id}
@@ -699,6 +700,26 @@ export default function AccountPage({ onNavigate, onOpenAuth }: AccountPageProps
                             <span style={{ fontSize: '11px', background: '#f0faf6', color: '#0c6253', padding: '2px 6px', borderRadius: '4px', textTransform: 'capitalize' }}>
                               {item.form_data?.propType || 'Property'}
                             </span>
+                            {statusMeta && (
+                              <span
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '4px',
+                                  fontSize: '10px',
+                                  fontWeight: 800,
+                                  letterSpacing: '0.4px',
+                                  textTransform: 'uppercase',
+                                  background: statusMeta.tagBg,
+                                  color: '#fff',
+                                  padding: '2px 8px',
+                                  borderRadius: '999px'
+                                }}
+                              >
+                                <i className={`fas ${statusMeta.icon}`}></i>
+                                {statusMeta.label}
+                              </span>
+                            )}
                           </div>
                           <div style={{ fontWeight: 700, color: '#111827', fontSize: '15px' }}>
                             {publicListingTitle(item)}

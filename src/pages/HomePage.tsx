@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import api, { getWishlist, toggleWishlist, getApiErrorMessage, getListingStats } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { cardImageBackdrop, formatListingPrice, getFirstImageUrl } from '../utils/formatters';
-import { getPrimaryBusinessCategory, getListingCity, isNewListing, publicListingTitle } from '../utils/listingKind';
+import { getPrimaryBusinessCategory, getListingCity, isNewListing, publicListingTitle, getViewerStatusMeta } from '../utils/listingKind';
 import { ALL_INDIAN_CITIES, POPULAR_BROWSE_CITIES, getCitySlug } from '../config/cities';
 import { setSeo } from '../utils/seo';
 import { getTypeHubBySlug, getTypeHubByType, typeHubParam, type TypeHubData, type TypeHubLink } from '../config/typeHubs';
@@ -1301,6 +1301,15 @@ export default function HomePage({ activeCity, activeLocality, activeLocalitySea
               <i className="fas fa-check-circle"></i> Verified
             </span>
           )}
+          {(() => {
+            const sm = getViewerStatusMeta(listing.status);
+            return sm ? (
+              <span className="card-status-ribbon" style={{ background: sm.tagBg }}>
+                <i className={`fas ${sm.icon}`} style={{ marginRight: '5px' }}></i>
+                {sm.shortLabel}
+              </span>
+            ) : null;
+          })()}
           {listing.owner_role && (
             <span
               className={`badge-poster-role badge-poster-${listing.owner_role.toLowerCase()}`}
@@ -1431,6 +1440,15 @@ export default function HomePage({ activeCity, activeLocality, activeLocalitySea
               <i className="fas fa-check-circle"></i> Verified
             </span>
           )}
+          {(() => {
+            const sm = getViewerStatusMeta(business.status);
+            return sm ? (
+              <span className="card-status-ribbon" style={{ background: sm.tagBg }}>
+                <i className={`fas ${sm.icon}`} style={{ marginRight: '5px' }}></i>
+                {sm.shortLabel}
+              </span>
+            ) : null;
+          })()}
           <span
             className="badge-featured"
             style={{
@@ -2014,6 +2032,15 @@ export default function HomePage({ activeCity, activeLocality, activeLocalitySea
                             <i className="fas fa-check-circle"></i> Verified
                           </span>
                         )}
+                        {(() => {
+                          const sm = getViewerStatusMeta(listing.status);
+                          return sm ? (
+                            <span className="card-status-ribbon" style={{ background: sm.tagBg }}>
+                              <i className={`fas ${sm.icon}`} style={{ marginRight: '5px' }}></i>
+                              {sm.shortLabel}
+                            </span>
+                          ) : null;
+                        })()}
                         <span
                           className="badge-featured"
                           style={{
