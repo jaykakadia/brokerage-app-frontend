@@ -12,9 +12,11 @@ interface AdvertisePlan {
   name: string;
   price: string;
   duration: string;
+  description?: string;
   features: string[];
   isPopular: boolean;
   isTrial?: boolean;
+  badgeText?: string;
   buttonText: string;
   colorTheme: string;
 }
@@ -64,12 +66,18 @@ export default function AdvertisePage({ onNavigate, onOpenAuth: _onOpenAuth }: A
   ];
 
   const [plans, setPlans] = useState<AdvertisePlan[]>(defaultPlans);
+  const [featuredPlans, setFeaturedPlans] = useState<AdvertisePlan[]>([]);
+  const [featuredLoading, setFeaturedLoading] = useState<boolean>(true);
 
   useEffect(() => {
     const fetchPlans = async (): Promise<void> => {
-      try {
-        const res = await getPlans(false);
-        const data = res.data?.data || [];
+      const [leadsResult, featuredResult] = await Promise.allSettled([
+        getPlans(false, 'leads'),
+        getPlans(false, 'featured')
+      ]);
+
+      if (leadsResult.status === 'fulfilled') {
+        const data = leadsResult.value.data?.data || [];
         if (data.length > 0) {
           const sorted = [...data].sort((a, b) => Number(a.price) - Number(b.price));
           const serverPlans: AdvertisePlan[] = sorted.map((p) => {
@@ -93,12 +101,241 @@ export default function AdvertisePage({ onNavigate, onOpenAuth: _onOpenAuth }: A
           });
           setPlans(serverPlans);
         }
-      } catch {
-        // Fallback to default plans
       }
+
+      if (featuredResult.status === 'fulfilled') {
+        const data = featuredResult.value.data?.data || [];
+        const sorted = [...data].sort((a, b) => Number(a.price) - Number(b.price));
+        const serverFeatured: AdvertisePlan[] = sorted.map((p) => {
+          const isTrial = Boolean(p.is_trial);
+          const days = p.duration_days;
+          return {
+            id: `featured-${p.id}`,
+            name: p.name.toUpperCase(),
+            price: `₹${Number(p.price).toLocaleString('en-IN')}`,
+            duration: `${days} ${days === 1 ? 'Day' : 'Days'} Featured`,
+            description: p.description?.trim() || undefined,
+            features: [
+              '+ 1 Featured Listing',
+              `+ Featured for ${days} ${days === 1 ? 'Day' : 'Days'}`,
+              '+ Home Page Featured Carousel',
+              '+ Highlighted Featured Badge'
+            ],
+            isPopular: false,
+            isTrial,
+            badgeText: isTrial ? undefined : 'FEATURED',
+            buttonText: 'Feature a Listing',
+            colorTheme: isTrial ? 'trial' : 'featured'
+          };
+        });
+        setFeaturedPlans(serverFeatured);
+      }
+
+      setFeaturedLoading(false);
     };
     void fetchPlans();
   }, []);
+
+  const renderPlanCard = (plan: AdvertisePlan) => {
+    let themeColor = '#0c6253';
+    let bg = '#fff';
+    let borderColor = '#e5e7eb';
+    let btnBg = 'transparent';
+    let btnColor = themeColor;
+    let btnBorder = `1.5px solid ${themeColor}`;
+    let textBase = '#374151';
+    let textMuted = '#9ca3af';
+
+    if (plan.colorTheme === 'trial' || plan.colorTheme === 'featured') {
+      themeColor = '#0c6253';
+      bg = '#ffffff';
+      borderColor = '#0c6253';
+      btnBg = '#0c6253';
+      btnColor = '#ffffff';
+      btnBorder = 'none';
+      textBase = '#1e293b';
+      textMuted = '#64748b';
+    } else if (plan.colorTheme === 'orange') {
+      themeColor = '#5efbca';
+      bg = 'linear-gradient(135deg,#0a2e25,#0c6253)';
+      btnBg = '#f97316';
+      btnColor = '#fff';
+      btnBorder = 'none';
+      textBase = 'rgba(255,255,255,0.9)';
+      textMuted = 'rgba(255,255,255,0.7)';
+    } else if (plan.colorTheme === 'orange-border') {
+      themeColor = '#f97316';
+      btnBg = '#f97316';
+      btnColor = '#fff';
+      btnBorder = 'none';
+    } else if (plan.colorTheme === 'indigo') {
+      themeColor = '#6366f1';
+      btnColor = '#6366f1';
+      btnBorder = '1.5px solid #6366f1';
+    }
+
+    return (
+      <div
+        key={plan.id}
+        style={{
+          background: bg,
+          borderRadius: '20px',
+          padding: '30px',
+          border: plan.colorTheme === 'trial' ? '2.5px solid #0c6253' : (plan.colorTheme === 'orange' ? 'none' : `2px solid ${borderColor}`),
+          textAlign: 'center',
+          position: 'relative',
+          boxShadow: plan.colorTheme === 'trial' || plan.colorTheme === 'featured'
+            ? '0 10px 30px rgba(12,98,83,0.14)'
+            : (plan.colorTheme === 'orange' ? '0 10px 40px rgba(12,98,83,0.3)' : '0 4px 16px rgba(0,0,0,0.05)'),
+          display: 'flex',
+          flexDirection: 'column'
+        }}
+      >
+        {plan.isTrial ? (
+          <div
+            style={{
+              position: 'absolute',
+              top: '-12px',
+              left: '50%',
+              transform: 'translateX(-50%)',
+              background: '#0c6253',
+              color: '#5efbca',
+              border: '1px solid #14a37a',
+              fontSize: '11px',
+              fontWeight: 800,
+              letterSpacing: '0.5px',
+              padding: '4px 16px',
+              borderRadius: '20px',
+              whiteSpace: 'nowrap',
+              boxShadow: '0 4px 12px rgba(12,98,83,0.25)'
+            }}
+          >
+            <i className="fas fa-gift" style={{ marginRight: '5px' }}></i> TRIAL PLAN
+          </div>
+        ) : plan.badgeText ? (
+          <div
+            style={{
+              position: 'absolute',
+              top: '-12px',
+              left: '50%',
+              transform: 'translateX(-50%)',
+              background: 'linear-gradient(135deg,#f97316,#ea580c)',
+              color: '#fff',
+              fontSize: '11px',
+              fontWeight: 800,
+              letterSpacing: '0.5px',
+              padding: '4px 16px',
+              borderRadius: '20px',
+              whiteSpace: 'nowrap',
+              boxShadow: '0 4px 12px rgba(249,115,22,0.25)'
+            }}
+          >
+            <i className="fas fa-star" style={{ marginRight: '5px' }}></i> {plan.badgeText}
+          </div>
+        ) : plan.isPopular ? (
+          <div
+            style={{
+              position: 'absolute',
+              top: '-12px',
+              left: '50%',
+              transform: 'translateX(-50%)',
+              background: '#f97316',
+              color: '#fff',
+              fontSize: '11px',
+              fontWeight: 700,
+              padding: '4px 16px',
+              borderRadius: '20px',
+              whiteSpace: 'nowrap'
+            }}
+          >
+            MOST POPULAR
+          </div>
+        ) : null}
+
+        <div
+          style={{
+            fontSize: '12px',
+            fontWeight: 700,
+            textTransform: 'uppercase',
+            letterSpacing: '1px',
+            color: plan.colorTheme === 'orange' ? 'rgba(255,255,255,0.8)' : themeColor,
+            marginBottom: '12px'
+          }}
+        >
+          {plan.name}
+        </div>
+
+        <div
+          style={{
+            fontSize: '36px',
+            fontWeight: 800,
+            color: plan.colorTheme === 'orange' ? '#fff' : '#1a1a2e',
+            marginBottom: '4px'
+          }}
+        >
+          {plan.price}
+        </div>
+
+        <div
+          style={{
+            fontSize: '13px',
+            color: plan.colorTheme === 'orange' ? 'rgba(255,255,255,0.7)' : '#9ca3af',
+            marginBottom: plan.description ? '10px' : '24px'
+          }}
+        >
+          {plan.duration}
+        </div>
+
+        {plan.description && (
+          <p style={{ fontSize: '12px', color: textMuted, margin: '0 0 18px', lineHeight: 1.5 }}>
+            {plan.description}
+          </p>
+        )}
+
+        <ul style={{ listStyle: 'none', padding: 0, margin: '0 0 24px', display: 'flex', flexDirection: 'column', gap: '10px', textAlign: 'left', flex: 1 }}>
+          {plan.features.map((f, idx) => {
+            const isCheck = f.trim().startsWith('+');
+            const icon = isCheck ? 'fa-check' : 'fa-times';
+            const iconColor = isCheck ? (plan.colorTheme === 'orange' ? '#5efbca' : '#0c6253') : (plan.colorTheme === 'orange' ? 'rgba(255,255,255,0.4)' : '#d1d5db');
+            const textColor = isCheck ? textBase : textMuted;
+            const featText = f.trim().substring(1).trim();
+
+            return (
+              <li key={idx} style={{ display: 'flex', gap: '10px', fontSize: '13px', color: textColor, alignItems: 'center' }}>
+                <i className={`fas ${icon}`} style={{ color: iconColor, width: '16px' }}></i>
+                <span>{featText}</span>
+              </li>
+            );
+          })}
+        </ul>
+
+        <button
+          type="button"
+          onClick={() => {
+            if (plan.id === 'enterprise') {
+              onNavigate('contact');
+            } else {
+              onNavigate('account');
+            }
+          }}
+          style={{
+            display: 'block',
+            width: '100%',
+            padding: '12px',
+            background: btnBg,
+            border: btnBorder,
+            borderRadius: '10px',
+            color: btnColor,
+            fontWeight: 700,
+            fontSize: '14px',
+            cursor: 'pointer'
+          }}
+        >
+          {plan.buttonText}
+        </button>
+      </div>
+    );
+  };
 
   return (
     <div className="advertise-page">
@@ -125,177 +362,45 @@ export default function AdvertisePage({ onNavigate, onOpenAuth: _onOpenAuth }: A
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '24px', marginBottom: '60px' }}>
-            {plans.map((plan) => {
-              let themeColor = '#0c6253';
-              let bg = '#fff';
-              const borderColor = '#e5e7eb';
-              let btnBg = 'transparent';
-              let btnColor = themeColor;
-              let btnBorder = `1.5px solid ${themeColor}`;
-              let textBase = '#374151';
-              let textMuted = '#9ca3af';
+            {plans.map(renderPlanCard)}
+          </div>
 
-              if (plan.colorTheme === 'trial') {
-                themeColor = '#0c6253';
-                bg = '#ffffff';
-                btnBg = '#0c6253';
-                btnColor = '#ffffff';
-                btnBorder = 'none';
-                textBase = '#1e293b';
-                textMuted = '#64748b';
-              } else if (plan.colorTheme === 'orange') {
-                themeColor = '#5efbca';
-                bg = 'linear-gradient(135deg,#0a2e25,#0c6253)';
-                btnBg = '#f97316';
-                btnColor = '#fff';
-                btnBorder = 'none';
-                textBase = 'rgba(255,255,255,0.9)';
-                textMuted = 'rgba(255,255,255,0.7)';
-              } else if (plan.colorTheme === 'orange-border') {
-                themeColor = '#f97316';
-                btnBg = '#f97316';
-                btnColor = '#fff';
-                btnBorder = 'none';
-              } else if (plan.colorTheme === 'indigo') {
-                themeColor = '#6366f1';
-                btnColor = '#6366f1';
-                btnBorder = '1.5px solid #6366f1';
-              }
+          {/* Featured Listing Plans */}
+          <div id="featured-plans" style={{ marginBottom: '60px' }}>
+            <div style={{ textAlign: 'center', marginBottom: '36px' }}>
+              <h2 style={{ fontSize: '30px', fontWeight: 800, marginBottom: '10px', color: '#1a1a2e' }}>
+                <i className="fas fa-star" style={{ color: '#f97316', marginRight: '10px', fontSize: '24px' }}></i>
+                Featured Listing Plans
+              </h2>
+              <p style={{ color: '#6b7280', fontSize: '16px' }}>
+                Showcase your property or business in Featured Listings on the home page
+              </p>
+            </div>
 
-              return (
-                <div
-                  key={plan.id}
-                  style={{
-                    background: bg,
-                    borderRadius: '20px',
-                    padding: '30px',
-                    border: plan.colorTheme === 'trial' ? '2.5px solid #0c6253' : (plan.colorTheme === 'orange' ? 'none' : `2px solid ${borderColor}`),
-                    textAlign: 'center',
-                    position: 'relative',
-                    boxShadow: plan.colorTheme === 'trial' ? '0 10px 30px rgba(12,98,83,0.18)' : (plan.colorTheme === 'orange' ? '0 10px 40px rgba(12,98,83,0.3)' : '0 4px 16px rgba(0,0,0,0.05)'),
-                    display: 'flex',
-                    flexDirection: 'column'
-                  }}
-                >
-                  {plan.isTrial ? (
-                    <div
-                      style={{
-                        position: 'absolute',
-                        top: '-12px',
-                        left: '50%',
-                        transform: 'translateX(-50%)',
-                        background: '#0c6253',
-                        color: '#5efbca',
-                        border: '1px solid #14a37a',
-                        fontSize: '11px',
-                        fontWeight: 800,
-                        letterSpacing: '0.5px',
-                        padding: '4px 16px',
-                        borderRadius: '20px',
-                        whiteSpace: 'nowrap',
-                        boxShadow: '0 4px 12px rgba(12,98,83,0.25)'
-                      }}
-                    >
-                      <i className="fas fa-gift" style={{ marginRight: '5px' }}></i> TRIAL PLAN
-                    </div>
-                  ) : plan.isPopular ? (
-                    <div
-                      style={{
-                        position: 'absolute',
-                        top: '-12px',
-                        left: '50%',
-                        transform: 'translateX(-50%)',
-                        background: '#f97316',
-                        color: '#fff',
-                        fontSize: '11px',
-                        fontWeight: 700,
-                        padding: '4px 16px',
-                        borderRadius: '20px',
-                        whiteSpace: 'nowrap'
-                      }}
-                    >
-                      MOST POPULAR
-                    </div>
-                  ) : null}
-
-                  <div
-                    style={{
-                      fontSize: '12px',
-                      fontWeight: 700,
-                      textTransform: 'uppercase',
-                      letterSpacing: '1px',
-                      color: plan.colorTheme === 'orange' ? 'rgba(255,255,255,0.8)' : themeColor,
-                      marginBottom: '12px'
-                    }}
-                  >
-                    {plan.name}
-                  </div>
-
-                  <div
-                    style={{
-                      fontSize: '36px',
-                      fontWeight: 800,
-                      color: plan.colorTheme === 'orange' ? '#fff' : '#1a1a2e',
-                      marginBottom: '4px'
-                    }}
-                  >
-                    {plan.price}
-                  </div>
-
-                  <div
-                    style={{
-                      fontSize: '13px',
-                      color: plan.colorTheme === 'orange' ? 'rgba(255,255,255,0.7)' : '#9ca3af',
-                      marginBottom: '24px'
-                    }}
-                  >
-                    {plan.duration}
-                  </div>
-
-                  <ul style={{ listStyle: 'none', padding: 0, margin: '0 0 24px', display: 'flex', flexDirection: 'column', gap: '10px', textAlign: 'left', flex: 1 }}>
-                    {plan.features.map((f, idx) => {
-                      const isCheck = f.trim().startsWith('+');
-                      const icon = isCheck ? 'fa-check' : 'fa-times';
-                      const iconColor = isCheck ? (plan.colorTheme === 'orange' ? '#5efbca' : '#0c6253') : (plan.colorTheme === 'orange' ? 'rgba(255,255,255,0.4)' : '#d1d5db');
-                      const textColor = isCheck ? textBase : textMuted;
-                      const featText = f.trim().substring(1).trim();
-
-                      return (
-                        <li key={idx} style={{ display: 'flex', gap: '10px', fontSize: '13px', color: textColor, alignItems: 'center' }}>
-                          <i className={`fas ${icon}`} style={{ color: iconColor, width: '16px' }}></i>
-                          <span>{featText}</span>
-                        </li>
-                      );
-                    })}
-                  </ul>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (plan.id === 'enterprise') {
-                        onNavigate('contact');
-                      } else {
-                        onNavigate('account');
-                      }
-                    }}
-                    style={{
-                      display: 'block',
-                      width: '100%',
-                      padding: '12px',
-                      background: btnBg,
-                      border: btnBorder,
-                      borderRadius: '10px',
-                      color: btnColor,
-                      fontWeight: 700,
-                      fontSize: '14px',
-                      cursor: 'pointer'
-                    }}
-                  >
-                    {plan.buttonText}
-                  </button>
-                </div>
-              );
-            })}
+            {featuredLoading ? (
+              <div style={{ textAlign: 'center', padding: '28px 0', color: '#6b7280' }}>
+                <i className="fas fa-spinner fa-spin" style={{ color: '#0c6253', marginRight: '8px' }}></i>
+                Loading featured listing plans...
+              </div>
+            ) : featuredPlans.length > 0 ? (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 320px))', justifyContent: 'center', gap: '24px' }}>
+                {featuredPlans.map(renderPlanCard)}
+              </div>
+            ) : (
+              <div
+                style={{
+                  background: '#fff',
+                  borderRadius: '16px',
+                  padding: '28px 24px',
+                  textAlign: 'center',
+                  border: '1px dashed #cbd5e1',
+                  color: '#64748b',
+                  fontSize: '15px'
+                }}
+              >
+                No featured listing plans are currently active. Please contact us for featured placement.
+              </div>
+            )}
           </div>
 
           {/* Custom plan WhatsApp banner */}
