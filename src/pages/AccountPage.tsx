@@ -99,7 +99,7 @@ export default function AccountPage({ onNavigate, onOpenAuth }: AccountPageProps
     setListingsLoading(true);
     try {
       const res = await api.get<{ status: string; data: Listing[] }>('/api/v1/listings', {
-        params: { user_id: user.id, status: 'all' }
+        params: { user_id: user.id, status: 'all', limit: 1000 }
       });
       if (res.data?.status === 'success' && Array.isArray(res.data?.data)) {
         setMyListings(res.data.data);

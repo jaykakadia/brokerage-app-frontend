@@ -20,6 +20,43 @@
  * - Compose / HTML view toggle
  */
 import React, { useRef, useEffect, useCallback, useState } from 'react';
+import { uploadBlogImage, uploadBlogVideo, getApiErrorMessage } from '../services/api';
+
+const MAX_BLOG_VIDEO_BYTES = 10 * 1024 * 1024; // Matches backend/nginx limit
+const ALLOWED_VIDEO_TYPES = new Set(['video/mp4', 'video/webm']);
+const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp']);
+
+function escapeHtmlAttr(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function extractYouTubeId(input: string): string | null {
+  const trimmed = input.trim();
+  if (!trimmed) return null;
+  if (/^[a-zA-Z0-9_-]{11}$/.test(trimmed)) return trimmed;
+  const match = trimmed.match(
+    /(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|v\/|shorts\/|live\/))([a-zA-Z0-9_-]{11})(?:[?&#/]|$)/i
+  );
+  return match ? match[1] : null;
+}
+
+function buildYouTubeEmbedHtml(videoId: string): string {
+  const safeId = escapeHtmlAttr(videoId);
+  return `<div style="position:relative;padding-bottom:56.25%;height:0;overflow:hidden;margin:18px 0;border-radius:8px;"><iframe src="https://www.youtube.com/embed/${safeId}" title="YouTube video" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" style="position:absolute;top:0;left:0;width:100%;height:100%;border:0;" allowfullscreen></iframe></div><p><br></p>`;
+}
+
+function buildImageHtml(src: string, alt: string): string {
+  return `<p><img src="${escapeHtmlAttr(src)}" alt="${escapeHtmlAttr(alt)}" style="max-width:100%;height:auto;border-radius:4px;margin:16px 0;display:block;" /></p><p><br></p>`;
+}
+
+function buildVideoHtml(src: string): string {
+  return `<p><video controls preload="metadata" src="${escapeHtmlAttr(src)}" style="max-width:100%;height:auto;border-radius:6px;margin:16px 0;display:block;background:#000;"></video></p><p><br></p>`;
+}
 
 interface RichTextEditorProps {
   value: string;
@@ -141,6 +178,10 @@ export default function RichTextEditor({
   // YouTube modal
   const [ytModalOpen, setYtModalOpen] = useState(false);
   const [ytUrl, setYtUrl] = useState('');
+  const [ytError, setYtError] = useState<string | null>(null);
+
+  // Media upload status feedback
+  const [mediaStatus, setMediaStatus] = useState<{ type: 'info' | 'error'; text: string } | null>(null);
 
   // Save current caret position whenever cursor moves or selection changes
   const saveSelection = useCallback(() => {
@@ -251,58 +292,101 @@ export default function RichTextEditor({
     emit();
   };
 
+  const flashMediaStatus = useCallback((type: 'info' | 'error', text: string, ms = 4000) => {
+    setMediaStatus({ type, text });
+    if (ms > 0) {
+      window.setTimeout(() => {
+        setMediaStatus((prev) => (prev && prev.text === text ? null : prev));
+      }, ms);
+    }
+  }, []);
+
+  const uploadImageAndInsert = async (file: File) => {
+    if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
+      flashMediaStatus('error', 'Unsupported image format. Please use JPG, PNG, or WebP.');
+      return;
+    }
+    setMediaStatus({ type: 'info', text: 'Uploading image...' });
+    try {
+      const res = await uploadBlogImage(file);
+      const url = res.data?.data?.url;
+      if (!url) throw new Error('Upload succeeded without returning a URL.');
+      insertHtmlAtCaret(buildImageHtml(url, file.name || 'Blog Image'));
+      setMediaStatus(null);
+    } catch (err: unknown) {
+      flashMediaStatus('error', getApiErrorMessage(err, 'Failed to upload image.'), 6000);
+    }
+  };
+
+  const uploadVideoAndInsert = async (file: File) => {
+    const extOk = /\.(mp4|webm)$/i.test(file.name || '');
+    if (!ALLOWED_VIDEO_TYPES.has(file.type) && !extOk) {
+      flashMediaStatus('error', 'Unsupported video format. Please upload MP4 or WebM, or embed a YouTube link.', 6000);
+      return;
+    }
+    if (file.size > MAX_BLOG_VIDEO_BYTES) {
+      flashMediaStatus('error', 'Video exceeds the 10 MB upload limit. Please compress it or embed a YouTube link instead.', 6000);
+      return;
+    }
+    setMediaStatus({ type: 'info', text: 'Uploading video...' });
+    try {
+      const res = await uploadBlogVideo(file);
+      const url = res.data?.data?.url;
+      if (!url) throw new Error('Upload succeeded without returning a URL.');
+      insertHtmlAtCaret(buildVideoHtml(url));
+      setMediaStatus(null);
+    } catch (err: unknown) {
+      flashMediaStatus('error', getApiErrorMessage(err, 'Failed to upload video.'), 6000);
+    }
+  };
+
   // Image Upload handler (from computer)
   const handleLocalImage = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const imgHtml = `<p><img src="${reader.result}" alt="${file.name}" style="max-width:100%;height:auto;border-radius:4px;margin:16px 0;display:block;" /></p><p><br></p>`;
-      insertHtmlAtCaret(imgHtml);
-    };
-    reader.readAsDataURL(file);
     e.target.value = '';
     setOpenDropdown(null);
+    if (!file) return;
+    void uploadImageAndInsert(file);
   };
 
   // Image by URL
   const handleImageUrl = () => {
-    const url = window.prompt('Paste image URL (e.g. https://images.unsplash.com/...):');
-    if (url && url.trim()) {
-      const imgHtml = `<p><img src="${url.trim()}" alt="Blog Image" style="max-width:100%;height:auto;border-radius:4px;margin:16px 0;display:block;" /></p><p><br></p>`;
-      insertHtmlAtCaret(imgHtml);
-    }
+    const raw = window.prompt('Paste image URL (e.g. https://images.unsplash.com/...):');
     setOpenDropdown(null);
+    const url = raw?.trim();
+    if (!url) return;
+    const ytId = extractYouTubeId(url);
+    if (ytId) {
+      insertHtmlAtCaret(buildYouTubeEmbedHtml(ytId));
+      flashMediaStatus('info', 'Detected a YouTube link — embedded it as a video.');
+      return;
+    }
+    if (!/^(https?:\/\/|\/)/i.test(url)) {
+      flashMediaStatus('error', 'Please enter a valid image URL starting with https://, http://, or /.');
+      return;
+    }
+    insertHtmlAtCaret(buildImageHtml(url, 'Blog Image'));
   };
 
   // Video Upload handler (from computer)
   const handleLocalVideo = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const videoHtml = `<p><video controls src="${reader.result}" style="max-width:100%;border-radius:6px;margin:16px 0;display:block;"></video></p><p><br></p>`;
-      insertHtmlAtCaret(videoHtml);
-    };
-    reader.readAsDataURL(file);
     e.target.value = '';
     setOpenDropdown(null);
+    if (!file) return;
+    void uploadVideoAndInsert(file);
   };
 
   // YouTube Embed
   const handleYouTubeEmbed = () => {
-    if (!ytUrl.trim()) return;
-    let videoId = '';
-    const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|&v=)([^#&?]*).*/;
-    const match = ytUrl.match(regExp);
-    if (match && match[2].length === 11) {
-      videoId = match[2];
-    } else {
-      videoId = ytUrl.trim();
+    const videoId = extractYouTubeId(ytUrl);
+    if (!videoId) {
+      setYtError('Enter a valid YouTube link (watch, youtu.be, shorts, live, or embed URL).');
+      return;
     }
-    const embedHtml = `<div style="position:relative;padding-bottom:56.25%;height:0;overflow:hidden;margin:18px 0;border-radius:8px;"><iframe src="https://www.youtube.com/embed/${videoId}" style="position:absolute;top:0;left:0;width:100%;height:100%;border:0;" allowfullscreen></iframe></div><p><br></p>`;
-    insertHtmlAtCaret(embedHtml);
+    insertHtmlAtCaret(buildYouTubeEmbedHtml(videoId));
     setYtUrl('');
+    setYtError(null);
     setYtModalOpen(false);
   };
 
@@ -326,7 +410,7 @@ export default function RichTextEditor({
 
     const target = linkNewTab ? ' target="_blank" rel="noopener noreferrer"' : '';
     const text = linkText.trim() || rawUrl;
-    const linkHtml = `<a href="${cleanUrl}"${target} style="color:#0c6253;text-decoration:underline;">${text}</a>`;
+    const linkHtml = `<a href="${escapeHtmlAttr(cleanUrl)}"${target} style="color:#0c6253;text-decoration:underline;">${escapeHtmlAttr(text)}</a>`;
     insertHtmlAtCaret(linkHtml);
     setLinkModalOpen(false);
   };
@@ -340,15 +424,14 @@ export default function RichTextEditor({
   // Drag and drop image file onto editor
   const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
     const files = e.dataTransfer.files;
-    if (files && files.length > 0 && files[0].type.startsWith('image/')) {
+    if (!files || files.length === 0) return;
+    const file = files[0];
+    if (file.type.startsWith('image/')) {
       e.preventDefault();
-      const file = files[0];
-      const reader = new FileReader();
-      reader.onload = () => {
-        const imgHtml = `<p><img src="${reader.result}" alt="${file.name}" style="max-width:100%;height:auto;border-radius:4px;margin:16px 0;display:block;" /></p><p><br></p>`;
-        insertHtmlAtCaret(imgHtml);
-      };
-      reader.readAsDataURL(file);
+      void uploadImageAndInsert(file);
+    } else if (file.type.startsWith('video/')) {
+      e.preventDefault();
+      void uploadVideoAndInsert(file);
     }
   };
 
@@ -361,12 +444,7 @@ export default function RichTextEditor({
         e.preventDefault();
         const file = items[i].getAsFile();
         if (file) {
-          const reader = new FileReader();
-          reader.onload = () => {
-            const imgHtml = `<p><img src="${reader.result}" alt="${file.name}" style="max-width:100%;height:auto;border-radius:4px;margin:16px 0;display:block;" /></p><p><br></p>`;
-            insertHtmlAtCaret(imgHtml);
-          };
-          reader.readAsDataURL(file);
+          void uploadImageAndInsert(file);
         }
         return;
       }
@@ -382,8 +460,8 @@ export default function RichTextEditor({
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', width: '100%', background: '#f8f9fa', overflow: 'hidden' }}>
 
       {/* Hidden file & color inputs */}
-      <input type="file" ref={imageFileInputRef} accept="image/*" style={{ display: 'none' }} onChange={handleLocalImage} />
-      <input type="file" ref={videoFileInputRef} accept="video/*" style={{ display: 'none' }} onChange={handleLocalVideo} />
+      <input type="file" ref={imageFileInputRef} accept="image/jpeg,image/png,image/webp" style={{ display: 'none' }} onChange={handleLocalImage} />
+      <input type="file" ref={videoFileInputRef} accept="video/mp4,video/webm" style={{ display: 'none' }} onChange={handleLocalVideo} />
       <input type="color" ref={colorInputRef} style={{ display: 'none' }} onChange={(e) => fmt('foreColor', e.target.value)} />
       <input type="color" ref={hiliteInputRef} defaultValue="#fff59d" style={{ display: 'none' }} onChange={(e) => fmt('hiliteColor', e.target.value)} />
 
@@ -860,6 +938,28 @@ export default function RichTextEditor({
 
       </div>
 
+      {/* ── Media Upload Status Banner ── */}
+      {mediaStatus && (
+        <div
+          role="status"
+          style={{
+            padding: '8px 16px',
+            fontSize: '13px',
+            fontWeight: 600,
+            background: mediaStatus.type === 'error' ? '#fef2f2' : '#f0fdf4',
+            color: mediaStatus.type === 'error' ? '#b91c1c' : '#0c6253',
+            borderBottom: `1px solid ${mediaStatus.type === 'error' ? '#fecaca' : '#bbf7d0'}`,
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            flexShrink: 0,
+          }}
+        >
+          <i className={mediaStatus.type === 'error' ? 'fas fa-exclamation-circle' : mediaStatus.text.endsWith('...') ? 'fas fa-spinner fa-spin' : 'fas fa-info-circle'} />
+          <span>{mediaStatus.text}</span>
+        </div>
+      )}
+
       {/* ── Document Canvas ── */}
       <div
         style={{
@@ -1008,16 +1108,25 @@ export default function RichTextEditor({
               <input
                 type="text"
                 value={ytUrl}
-                onChange={(e) => setYtUrl(e.target.value)}
-                placeholder="https://www.youtube.com/watch?v=..."
+                onChange={(e) => {
+                  setYtUrl(e.target.value);
+                  if (ytError) setYtError(null);
+                }}
+                placeholder="https://www.youtube.com/watch?v=... or youtu.be/..."
                 style={{ width: '100%', padding: '10px 12px', border: '1px solid #dadce0', borderRadius: '4px', fontSize: '14px', boxSizing: 'border-box' }}
                 autoFocus
               />
+              {ytError && (
+                <div style={{ marginTop: '6px', fontSize: '12px', color: '#b91c1c' }}>{ytError}</div>
+              )}
             </div>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
               <button
                 type="button"
-                onClick={() => setYtModalOpen(false)}
+                onClick={() => {
+                  setYtError(null);
+                  setYtModalOpen(false);
+                }}
                 style={{ padding: '8px 16px', background: 'none', border: '1px solid #dadce0', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', color: '#5f6368', fontWeight: 600 }}
               >
                 Cancel
@@ -1123,6 +1232,8 @@ export default function RichTextEditor({
         }
         [contenteditable] a { color: #e65100; text-decoration: underline; }
         [contenteditable] img { max-width: 100%; height: auto; border-radius: 4px; display: block; margin: 16px 0; }
+        [contenteditable] video { max-width: 100%; height: auto; border-radius: 6px; display: block; margin: 16px 0; background: #000; }
+        [contenteditable] iframe { max-width: 100%; border: 0; border-radius: 8px; }
         [contenteditable] hr { border: none; border-top: 1px solid #dadce0; margin: 24px 0; }
         [contenteditable] ul, [contenteditable] ol { padding-left: 2em; margin: 0.6em 0; }
         [contenteditable] li { margin: 0.3em 0; }

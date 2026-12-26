@@ -256,6 +256,14 @@ export const uploadBlogImage = (file: File): Promise<AxiosResponse<ApiResponse<{
   });
 };
 
+export const uploadBlogVideo = (file: File): Promise<AxiosResponse<ApiResponse<{ url: string; key: string }>>> => {
+  const formData = new FormData();
+  formData.append('file', file);
+  return api.post('/api/v1/blogs/admin/upload-video', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' }
+  });
+};
+
 export const deleteAdminBlog = (id: number | string): Promise<AxiosResponse<MessageResponse>> =>
   api.delete(`/api/v1/blogs/admin/${id}`);
 
