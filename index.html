@@ -81,6 +81,24 @@
     "@context": "https://schema.org",
     "@graph": [
       {
+        "@type": "Organization",
+        "@id": "https://tradecall.in/#organization",
+        "name": "TradeCall India",
+        "url": "https://tradecall.in/",
+        "logo": "https://tradecall.in/favicon-192x192.png",
+        "description": "Online platform for free property and business listings in India, including residential, commercial, industrial and agricultural properties.",
+        "telephone": "+91-9992292828",
+        "email": "support.tradecall@gmail.com",
+        "address": {
+          "@type": "PostalAddress",
+          "streetAddress": "Palwal",
+          "addressLocality": "Palwal",
+          "addressRegion": "Haryana",
+          "postalCode": "121102",
+          "addressCountry": "IN"
+        }
+      },
+      {
         "@type": "RealEstateAgent",
         "@id": "https://tradecall.in/#business",
         "name": "TradeCall India",
@@ -94,6 +112,7 @@
           "@type": "PostalAddress",
           "addressLocality": "Palwal",
           "addressRegion": "Haryana",
+          "postalCode": "121102",
           "addressCountry": "IN"
         },
         "areaServed": ["Palwal", "Faridabad", "Gurugram", "Sonipat", "Hodal", "Hathin", "Delhi", "Noida"]
@@ -104,20 +123,10 @@
         "name": "TradeCall India",
         "alternateName": ["TradeCall"],
         "url": "https://tradecall.in/",
-        "publisher": { "@id": "https://tradecall.in/#business" },
+        "publisher": { "@id": "https://tradecall.in/#organization" },
         "inLanguage": "en-IN"
       }
     ]
-  }
-  </script>
-  <script type="application/ld+json">
-  {
-    "@context": "https://schema.org",
-    "@type": "Organization",
-    "@id": "https://tradecall.in/#organization",
-    "name": "TradeCall India",
-    "url": "https://tradecall.in/",
-    "description": "Online platform for free property and business listings in India, including residential, commercial, industrial and agricultural properties."
   }
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
